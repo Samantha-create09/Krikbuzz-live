@@ -1,0 +1,42 @@
+:root {
+  /* Broadcast Cricket Palette */
+  --color-header-bg: #0f172a;
+  --color-header-text: #f8fafc;
+  --color-surface-bg: #f1f5f9;
+  --color-card-bg: #ffffff;
+  --color-border: #e2e8f0;
+
+  /* Pitch Green Accents */
+  --color-pitch-green: #15803d;
+  --color-pitch-green-bright: #22c55e;
+  --color-pitch-green-soft: #dcfce7;
+  --color-pitch-green-text: #14532d;
+
+  /* Status & Semantic Colors */
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748b;
+  --color-error-bg: #fee2e2;
+  --color-error-text: #991b1b;
+  --color-warning-bg: #fef3c7;
+  --color-warning-text: #92400e;
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica,
+    Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Spacing & Radius */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-pill: 9999px;
+
+  /* Layout */
+  --app-max-width: 480px;
+  --header-height: 56px;
+  --bottom-nav-height: 64px;
+}
