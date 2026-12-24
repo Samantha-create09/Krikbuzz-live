@@ -3,6 +3,7 @@ const path = require('path');
 const dotenv = require('dotenv');
 const connectDB = require('./config/db');
 const seedAdmin = require('./services/seedAdmin');
+const { startDemoSimulator } = require('./services/ballSimulator');
 const app = require('./app');
 const attachWebSocketHub = require('./ws/hub');
 
@@ -13,6 +14,7 @@ const PORT = process.env.PORT || 5000;
 async function startServer() {
   await connectDB();
   await seedAdmin();
+  await startDemoSimulator();
 
   const server = http.createServer(app);
   attachWebSocketHub(server);
