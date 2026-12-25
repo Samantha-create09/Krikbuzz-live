@@ -60,6 +60,7 @@ const VALID_EXTRAS = ['none', 'wide', 'noball', 'bye', 'legbye'];
 const matchLocks = new Map();
 let simulatorTimer = null;
 
+// Serialize deliveries per match with a promise chain so timer ticks and admin POST /simulate never race.
 function runWithMatchLock(matchId, task) {
   const previous = matchLocks.get(matchId) || Promise.resolve();
   const next = previous.then(task, task);
@@ -264,7 +265,8 @@ async function simulateNextBallInternal(matchId, override = {}) {
     throw error;
   }
 
-  // Loop completed match into a new round while keeping lastSeq monotonic forever
+  // Loop a finished match into a new round, but never reset lastSeq so reconnecting
+  // clients using ?since=<seq> stay strictly ordered and { matchId, seq } stays unique.
   if (match.status === 'completed') {
     const teamARoster = getTeamRoster(match.teamA);
     const teamBRoster = getTeamRoster(match.teamB);
@@ -303,6 +305,7 @@ async function simulateNextBallInternal(matchId, override = {}) {
     wicketType
   } = outcome;
 
+  // Wides and no-balls do not increment legalBalls, so their label reuses the current ball number with a suffix.
   const ballInOver = isLegal
     ? priorLegalInOver + 1
     : priorLegalInOver > 0
@@ -364,7 +367,7 @@ async function simulateNextBallInternal(matchId, override = {}) {
     isMatchComplete
   };
 
-  // Atomically increment seq so concurrent reads/loops never collide
+  // Atomically increment lastSeq in MongoDB and omit it from the later $set so sequence numbers never collide or regress.
   const seqDoc = await Match.findOneAndUpdate(
     { matchId },
     { $inc: { lastSeq: 1 } },

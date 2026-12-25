@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from './api/client';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { useMatchSocket } from './hooks/useMatchSocket';
 import AuthModal from './components/AuthModal';
 import ScoreboardCard from './components/ScoreboardCard';
 import BallFeed from './components/BallFeed';
 
 const TABS = ['Live', 'Predict', 'Chat', 'Ask AI'];
 const DEMO_MATCH_ID = 'demo';
+const MAX_VISIBLE_BALLS = 60;
 
+// Merge incoming balls with deduplication by monotonic seq and cap UI history for fast rendering.
 function mergeBallsBySeq(existing, incoming) {
   if (!incoming || incoming.length === 0) {
     return existing;
@@ -19,7 +22,23 @@ function mergeBallsBySeq(existing, incoming) {
   for (const ball of incoming) {
     map.set(ball.seq, ball);
   }
-  return Array.from(map.values()).sort((a, b) => a.seq - b.seq);
+  const sorted = Array.from(map.values()).sort((a, b) => a.seq - b.seq);
+  return sorted.length > MAX_VISIBLE_BALLS
+    ? sorted.slice(-MAX_VISIBLE_BALLS)
+    : sorted;
+}
+
+function getHeaderStatusMeta(status) {
+  if (status === 'live') {
+    return { label: 'Live', pillClass: 'live-pill live-pill--live' };
+  }
+  if (status === 'reconnecting' || status === 'connecting') {
+    return {
+      label: status === 'connecting' ? 'Connecting' : 'Reconnecting',
+      pillClass: 'live-pill live-pill--reconnecting'
+    };
+  }
+  return { label: 'Offline', pillClass: 'live-pill live-pill--offline' };
 }
 
 function AppShell() {
@@ -30,10 +49,25 @@ function AppShell() {
   const [scoreboard, setScoreboard] = useState(null);
   const [balls, setBalls] = useState([]);
   const [lastSeq, setLastSeq] = useState(0);
+  const [initialLoaded, setInitialLoaded] = useState(false);
+  const [simulatedOffline, setSimulatedOffline] = useState(false);
   const [matchLoading, setMatchLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [matchError, setMatchError] = useState('');
+
+  const refreshMatchScoreboard = useCallback(async () => {
+    try {
+      const matchData = await apiRequest('/api/matches');
+      const demo = (matchData.matches || []).find(
+        (m) => m.matchId === DEMO_MATCH_ID
+      );
+      if (demo && demo.scoreboard) {
+        setScoreboard(demo.scoreboard);
+      }
+    } catch (err) {
+      // Keep the current scoreboard if the background metadata sync fails.
+    }
+  }, []);
 
   const loadInitialMatch = useCallback(async () => {
     setMatchLoading(true);
@@ -52,13 +86,14 @@ function AppShell() {
       }
 
       const loadedBalls = ballsData.balls || [];
-      setBalls(loadedBalls);
-
       const maxSeq = loadedBalls.reduce(
         (acc, ball) => (ball.seq > acc ? ball.seq : acc),
         demo ? demo.lastSeq || 0 : 0
       );
+
+      setBalls(loadedBalls.slice(-MAX_VISIBLE_BALLS));
       setLastSeq(maxSeq);
+      setInitialLoaded(true);
     } catch (err) {
       setMatchError(err.message || 'Unable to load match data.');
     } finally {
@@ -70,34 +105,35 @@ function AppShell() {
     loadInitialMatch();
   }, [loadInitialMatch]);
 
-  async function handleRefresh() {
-    setRefreshing(true);
-    setMatchError('');
-    try {
-      const [matchData, ballsData] = await Promise.all([
-        apiRequest('/api/matches'),
-        apiRequest(`/api/matches/${DEMO_MATCH_ID}/balls?since=${lastSeq}`)
-      ]);
+  const handleSocketBall = useCallback((payload) => {
+    const incomingBall = payload.ball;
+    const incomingSeq =
+      typeof payload.seq === 'number' ? payload.seq : incomingBall.seq;
 
-      const demo = (matchData.matches || []).find(
-        (m) => m.matchId === DEMO_MATCH_ID
+    setBalls((prev) => mergeBallsBySeq(prev, [incomingBall]));
+    setLastSeq((prev) => (incomingSeq > prev ? incomingSeq : prev));
+
+    if (payload.scoreboard) {
+      // Merge so partial historical replay snapshots never wipe out title, matchRound, or player names.
+      setScoreboard((prev) =>
+        prev ? { ...prev, ...payload.scoreboard } : payload.scoreboard
       );
-      if (demo) {
-        setScoreboard(demo.scoreboard);
-      }
-
-      const newBalls = ballsData.balls || [];
-      if (newBalls.length > 0) {
-        setBalls((prev) => mergeBallsBySeq(prev, newBalls));
-        const newestSeq = newBalls[newBalls.length - 1].seq;
-        setLastSeq((prev) => (newestSeq > prev ? newestSeq : prev));
-      }
-    } catch (err) {
-      setMatchError(err.message || 'Unable to refresh match.');
-    } finally {
-      setRefreshing(false);
     }
-  }
+  }, []);
+
+  const { connectionStatus, replayedCount } = useMatchSocket({
+    matchId: DEMO_MATCH_ID,
+    enabled: initialLoaded && !simulatedOffline,
+    initialLastSeq: lastSeq,
+    onBall: handleSocketBall
+  });
+
+  // After replaying missed balls across an innings break or new round, sync full player/title metadata.
+  useEffect(() => {
+    if (replayedCount > 0) {
+      refreshMatchScoreboard();
+    }
+  }, [replayedCount, refreshMatchScoreboard]);
 
   async function handleSimulateBall() {
     setSimulating(true);
@@ -121,6 +157,9 @@ function AppShell() {
   }
 
   const recentBalls = balls.slice(-6);
+  const statusMeta = getHeaderStatusMeta(
+    simulatedOffline ? 'offline' : connectionStatus
+  );
 
   return (
     <div className="app-viewport">
@@ -128,9 +167,9 @@ function AppShell() {
         <header className="top-header">
           <div className="brand-group">
             <h1 className="brand-title">Krikbuzz Live</h1>
-            <span className="live-pill">
+            <span className={statusMeta.pillClass} aria-live="polite">
               <span className="live-dot" aria-hidden="true" />
-              Live
+              {statusMeta.label}
             </span>
           </div>
 
@@ -185,14 +224,25 @@ function AppShell() {
                   )}
                   <button
                     type="button"
-                    className="action-btn"
-                    onClick={handleRefresh}
-                    disabled={refreshing || matchLoading}
+                    className={
+                      simulatedOffline
+                        ? 'action-btn action-btn--reconnect'
+                        : 'action-btn'
+                    }
+                    onClick={() => setSimulatedOffline((prev) => !prev)}
+                    disabled={matchLoading || !initialLoaded}
                   >
-                    {refreshing ? 'Refreshing...' : 'Refresh'}
+                    {simulatedOffline ? 'Reconnect Now' : 'Simulate Offline'}
                   </button>
                 </div>
               </div>
+
+              {replayedCount > 0 && (
+                <div className="catchup-banner" role="status" aria-live="polite">
+                  Caught up {replayedCount} missed ball
+                  {replayedCount === 1 ? '' : 's'} without skipping a delivery
+                </div>
+              )}
 
               {matchError && !matchLoading && balls.length > 0 && (
                 <div className="inline-error" role="alert">

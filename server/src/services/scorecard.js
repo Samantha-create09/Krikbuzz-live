@@ -1,3 +1,4 @@
+// Cricket overs use base-6 notation (6 legal balls = 1 over), so 7 balls is "1.1", not 1.17.
 function formatOvers(legalBalls) {
   const safeBalls = Math.max(0, Number(legalBalls) || 0);
   const completedOvers = Math.floor(safeBalls / 6);
@@ -5,6 +6,7 @@ function formatOvers(legalBalls) {
   return `${completedOvers}.${ballsInOver}`;
 }
 
+// Run rate is runs per 6-ball over; guard against division by zero before the first legal ball.
 function calculateRunRate(runs, legalBalls) {
   const safeBalls = Number(legalBalls) || 0;
   if (safeBalls <= 0) {

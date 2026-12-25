@@ -86,11 +86,45 @@ body {
   white-space: nowrap;
 }
 
+.live-pill--live .live-dot {
+  animation: livePulse 1.8s ease-in-out infinite;
+}
+
+.live-pill--reconnecting {
+  background-color: rgba(251, 191, 36, 0.22);
+  color: #fde68a;
+}
+
+.live-pill--reconnecting .live-dot {
+  background-color: #fbbf24;
+}
+
+.live-pill--offline {
+  background-color: rgba(248, 113, 113, 0.2);
+  color: #fca5a5;
+}
+
+.live-pill--offline .live-dot {
+  background-color: #f87171;
+}
+
 .live-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background-color: var(--color-pitch-green-bright);
+}
+
+@keyframes livePulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
 }
 
 .header-auth {
@@ -315,6 +349,26 @@ body {
 
 .action-btn--admin:hover:not(:disabled) {
   background-color: #bbf7d0;
+}
+
+.action-btn--reconnect {
+  border-color: var(--color-pitch-green);
+  background-color: var(--color-pitch-green);
+  color: #ffffff;
+}
+
+.action-btn--reconnect:hover:not(:disabled) {
+  background-color: #166534;
+}
+
+.catchup-banner {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-pitch-green-soft);
+  border: 1px solid #86efac;
+  color: var(--color-pitch-green-text);
+  font-size: 0.82rem;
+  font-weight: 600;
 }
 
 .inline-error {
