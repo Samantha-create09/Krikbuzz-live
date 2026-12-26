@@ -9,7 +9,8 @@ export function useMatchSocket({
   matchId,
   enabled,
   initialLastSeq = 0,
-  onBall
+  onBall,
+  onLeaderboard
 }) {
   const [connectionStatus, setConnectionStatus] = useState(
     enabled ? 'connecting' : 'offline'
@@ -19,6 +20,7 @@ export function useMatchSocket({
   // Refs hold mutable connection state so updates never trigger accidental socket restarts.
   const lastSeqRef = useRef(initialLastSeq);
   const onBallRef = useRef(onBall);
+  const onLeaderboardRef = useRef(onLeaderboard);
   const hasConnectedOnceRef = useRef(false);
   const retryAttemptRef = useRef(0);
   const sessionReplayCountRef = useRef(0);
@@ -27,6 +29,10 @@ export function useMatchSocket({
   useEffect(() => {
     onBallRef.current = onBall;
   }, [onBall]);
+
+  useEffect(() => {
+    onLeaderboardRef.current = onLeaderboard;
+  }, [onLeaderboard]);
 
   // Keep lastSeqRef moving forward if initial HTTP load or admin actions see a newer seq.
   useEffect(() => {
@@ -100,6 +106,13 @@ export function useMatchSocket({
         try {
           payload = JSON.parse(event.data);
         } catch (err) {
+          return;
+        }
+
+        if (payload.type === 'leaderboard') {
+          if (onLeaderboardRef.current) {
+            onLeaderboardRef.current(payload);
+          }
           return;
         }
 

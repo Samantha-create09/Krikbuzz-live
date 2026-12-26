@@ -7,6 +7,7 @@ const matchEvents = require('../services/matchEvents');
 const rooms = new Map();
 let activeWss = null;
 let ballListener = null;
+let leaderboardListener = null;
 
 function addClientToRoom(client) {
   let room = rooms.get(client.matchId);
@@ -115,16 +116,54 @@ function handleLiveBall({ matchId, ball, scoreboard }) {
   }
 }
 
+function handleLeaderboardUpdate({
+  matchId,
+  innings,
+  over,
+  actualRuns,
+  actualBucket,
+  leaderboard
+}) {
+  const room = rooms.get(matchId);
+  if (!room || room.size === 0) {
+    return;
+  }
+
+  // Serialize once for all connected fans in this match room; replaying clients
+  // load fresh standings via REST on startup.
+  const serialized = JSON.stringify({
+    type: 'leaderboard',
+    matchId,
+    innings,
+    over,
+    actualRuns,
+    actualBucket,
+    leaderboard
+  });
+
+  for (const client of room) {
+    if (!client.isReplaying && client.ws.readyState === WebSocket.OPEN) {
+      safeSend(client.ws, serialized);
+    }
+  }
+}
+
 function attachWebSocketHub(server) {
   const wss = new WebSocketServer({ server, path: '/ws' });
   activeWss = wss;
 
-  // Replace any prior listener so attaching the hub never duplicates ball broadcasts.
+  // Replace any prior listeners so attaching the hub never duplicates broadcasts.
   if (ballListener) {
     matchEvents.off('ball', ballListener);
   }
   ballListener = handleLiveBall;
   matchEvents.on('ball', ballListener);
+
+  if (leaderboardListener) {
+    matchEvents.off('leaderboardUpdate', leaderboardListener);
+  }
+  leaderboardListener = handleLeaderboardUpdate;
+  matchEvents.on('leaderboardUpdate', leaderboardListener);
 
   const heartbeatInterval = setInterval(() => {
     for (const ws of wss.clients) {
@@ -142,6 +181,10 @@ function attachWebSocketHub(server) {
     if (ballListener) {
       matchEvents.off('ball', ballListener);
       ballListener = null;
+    }
+    if (leaderboardListener) {
+      matchEvents.off('leaderboardUpdate', leaderboardListener);
+      leaderboardListener = null;
     }
     rooms.clear();
     activeWss = null;

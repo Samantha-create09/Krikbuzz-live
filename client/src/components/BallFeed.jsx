@@ -57,8 +57,8 @@ function BallFeed({ balls, loading, error }) {
             return (
               <li key={ball.seq} className="ball-item">
                 <div className="ball-item__over-col">
+                  <span className="ball-item__over-label">Ov</span>
                   <span className="ball-item__over">{ball.overLabel}</span>
-                  <span className="ball-item__seq">#{ball.seq}</span>
                 </div>
                 <span className={badge.className}>{badge.label}</span>
                 <div className="ball-item__content">

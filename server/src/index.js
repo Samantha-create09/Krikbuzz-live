@@ -4,6 +4,7 @@ const dotenv = require('dotenv');
 const connectDB = require('./config/db');
 const seedAdmin = require('./services/seedAdmin');
 const { startDemoSimulator } = require('./services/ballSimulator');
+const { initPredictionScoringListener } = require('./services/predictionService');
 const app = require('./app');
 const { attachWebSocketHub } = require('./ws/hub');
 
@@ -16,8 +17,10 @@ async function startServer() {
   await seedAdmin();
 
   const server = http.createServer(app);
-  // Attach the WS hub before starting the simulator so early ball events are never missed.
+  // Attach WS hub and prediction scoring listener before starting the simulator
+  // so no early ball, overComplete, or inningsComplete event is missed.
   attachWebSocketHub(server);
+  initPredictionScoringListener();
   await startDemoSimulator();
 
   server.listen(PORT, () => {

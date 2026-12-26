@@ -380,6 +380,50 @@ body {
   font-weight: 500;
 }
 
+.mini-score-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  color: #f8fafc;
+  font-size: 0.84rem;
+}
+
+.mini-score-strip__teams {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.mini-score-strip__score {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: #86efac;
+}
+
+.mini-score-strip__overs {
+  font-size: 0.78rem;
+  color: #cbd5e1;
+}
+
+.mini-score-strip__tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(148, 163, 184, 0.22);
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
 .bottom-nav {
   position: fixed;
   bottom: 0;

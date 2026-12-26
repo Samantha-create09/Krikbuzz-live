@@ -487,6 +487,8 @@ async function simulateNextBallInternal(matchId, override = {}) {
 
   matchEvents.emit('ball', { matchId, ball, scoreboard });
 
+  // Both events emit ballMatchRound, ballInnings, and over captured BEFORE switching
+  // the match document, so prediction scoring always targets the exact over that just finished.
   if (isOverComplete) {
     matchEvents.emit('overComplete', {
       matchId,
@@ -500,6 +502,7 @@ async function simulateNextBallInternal(matchId, override = {}) {
   if (isInningsComplete) {
     matchEvents.emit('inningsComplete', {
       matchId,
+      over,
       innings: ballInnings,
       matchRound: ballMatchRound,
       isMatchComplete,

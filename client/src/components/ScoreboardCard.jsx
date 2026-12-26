@@ -133,7 +133,7 @@ function ScoreboardCard({ scoreboard, recentBalls = [] }) {
                   <span
                     key={ball.seq}
                     className={className}
-                    title={`#${ball.seq} · ${ball.overLabel}`}
+                    title={`Over ${ball.overLabel}`}
                   >
                     {label}
                   </span>

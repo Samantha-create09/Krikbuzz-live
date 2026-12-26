@@ -5,6 +5,7 @@ import { useMatchSocket } from './hooks/useMatchSocket';
 import AuthModal from './components/AuthModal';
 import ScoreboardCard from './components/ScoreboardCard';
 import BallFeed from './components/BallFeed';
+import PredictionsPanel from './components/PredictionsPanel';
 
 const TABS = ['Live', 'Predict', 'Chat', 'Ask AI'];
 const DEMO_MATCH_ID = 'demo';
@@ -41,6 +42,16 @@ function getHeaderStatusMeta(status) {
   return { label: 'Offline', pillClass: 'live-pill live-pill--offline' };
 }
 
+function getToolbarStatusText(status) {
+  if (status === 'live') {
+    return 'Live · Auto-synced';
+  }
+  if (status === 'offline') {
+    return 'Paused offline';
+  }
+  return 'Reconnecting...';
+}
+
 function AppShell() {
   const { user, loading: authLoading, logout } = useAuth();
   const [activeTab, setActiveTab] = useState('Live');
@@ -55,6 +66,10 @@ function AppShell() {
   const [simulating, setSimulating] = useState(false);
   const [matchError, setMatchError] = useState('');
 
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [myPredictions, setMyPredictions] = useState([]);
+  const [lastScoredInfo, setLastScoredInfo] = useState(null);
+
   const refreshMatchScoreboard = useCallback(async () => {
     try {
       const matchData = await apiRequest('/api/matches');
@@ -68,6 +83,30 @@ function AppShell() {
       // Keep the current scoreboard if the background metadata sync fails.
     }
   }, []);
+
+  const loadLeaderboard = useCallback(async () => {
+    try {
+      const data = await apiRequest(`/api/matches/${DEMO_MATCH_ID}/leaderboard`);
+      setLeaderboard(data.leaderboard || []);
+    } catch (err) {
+      // Preserve existing standings if a background fetch fails.
+    }
+  }, []);
+
+  const loadMyPredictions = useCallback(async () => {
+    if (!user) {
+      setMyPredictions([]);
+      return;
+    }
+    try {
+      const data = await apiRequest(
+        `/api/matches/${DEMO_MATCH_ID}/predictions/me`
+      );
+      setMyPredictions(data.predictions || []);
+    } catch (err) {
+      // Preserve existing list if a background fetch fails.
+    }
+  }, [user]);
 
   const loadInitialMatch = useCallback(async () => {
     setMatchLoading(true);
@@ -103,7 +142,12 @@ function AppShell() {
 
   useEffect(() => {
     loadInitialMatch();
-  }, [loadInitialMatch]);
+    loadLeaderboard();
+  }, [loadInitialMatch, loadLeaderboard]);
+
+  useEffect(() => {
+    loadMyPredictions();
+  }, [loadMyPredictions]);
 
   const handleSocketBall = useCallback((payload) => {
     const incomingBall = payload.ball;
@@ -121,19 +165,51 @@ function AppShell() {
     }
   }, []);
 
+  // Push fresh standings and update the signed-in fan's own pending rows right when an over finishes.
+  const handleSocketLeaderboard = useCallback(
+    (payload) => {
+      if (Array.isArray(payload.leaderboard)) {
+        setLeaderboard(payload.leaderboard);
+      }
+      if (payload.innings && payload.over) {
+        setLastScoredInfo({
+          innings: payload.innings,
+          over: payload.over,
+          actualRuns: payload.actualRuns,
+          actualBucket: payload.actualBucket
+        });
+      }
+      if (user) {
+        loadMyPredictions();
+      }
+    },
+    [user, loadMyPredictions]
+  );
+
   const { connectionStatus, replayedCount } = useMatchSocket({
     matchId: DEMO_MATCH_ID,
     enabled: initialLoaded && !simulatedOffline,
     initialLastSeq: lastSeq,
-    onBall: handleSocketBall
+    onBall: handleSocketBall,
+    onLeaderboard: handleSocketLeaderboard
   });
 
   // After replaying missed balls across an innings break or new round, sync full player/title metadata.
   useEffect(() => {
     if (replayedCount > 0) {
       refreshMatchScoreboard();
+      loadLeaderboard();
+      if (user) {
+        loadMyPredictions();
+      }
     }
-  }, [replayedCount, refreshMatchScoreboard]);
+  }, [
+    replayedCount,
+    refreshMatchScoreboard,
+    loadLeaderboard,
+    loadMyPredictions,
+    user
+  ]);
 
   async function handleSimulateBall() {
     setSimulating(true);
@@ -156,10 +232,14 @@ function AppShell() {
     }
   }
 
+  function handlePredictionCreated(prediction) {
+    setMyPredictions((prev) => [prediction, ...prev]);
+    loadLeaderboard();
+  }
+
+  const effectiveStatus = simulatedOffline ? 'offline' : connectionStatus;
   const recentBalls = balls.slice(-6);
-  const statusMeta = getHeaderStatusMeta(
-    simulatedOffline ? 'offline' : connectionStatus
-  );
+  const statusMeta = getHeaderStatusMeta(effectiveStatus);
 
   return (
     <div className="app-viewport">
@@ -209,7 +289,7 @@ function AppShell() {
             <>
               <div className="live-toolbar">
                 <span className="live-toolbar__seq">
-                  Synced up to <strong>#{lastSeq}</strong>
+                  {getToolbarStatusText(effectiveStatus)}
                 </span>
                 <div className="live-toolbar__actions">
                   {user && user.role === 'admin' && (
@@ -268,6 +348,37 @@ function AppShell() {
                 balls={balls}
                 loading={matchLoading}
                 error={!matchLoading && balls.length === 0 ? matchError : ''}
+              />
+            </>
+          ) : activeTab === 'Predict' ? (
+            <>
+              {scoreboard && (
+                <div className="mini-score-strip" aria-label="Current match score">
+                  <div className="mini-score-strip__teams">
+                    <strong>{scoreboard.battingTeam}</strong>{' '}
+                    <span className="mini-score-strip__score">
+                      {scoreboard.runs}/{scoreboard.wickets}
+                    </span>{' '}
+                    <span className="mini-score-strip__overs">
+                      ({scoreboard.overs}/{scoreboard.oversPerInnings || 5} ov)
+                    </span>
+                  </div>
+                  <span className="mini-score-strip__tag">
+                    Inn {scoreboard.innings} · Rd {scoreboard.matchRound}
+                  </span>
+                </div>
+              )}
+
+              <PredictionsPanel
+                matchId={DEMO_MATCH_ID}
+                scoreboard={scoreboard}
+                balls={balls}
+                user={user}
+                leaderboard={leaderboard}
+                myPredictions={myPredictions}
+                lastScoredInfo={lastScoredInfo}
+                onPredictionCreated={handlePredictionCreated}
+                onOpenAuth={() => setAuthModalOpen(true)}
               />
             </>
           ) : (
