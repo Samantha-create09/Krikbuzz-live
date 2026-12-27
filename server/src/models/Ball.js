@@ -90,6 +90,11 @@ const ballSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  commentarySource: {
+    type: String,
+    enum: ['fallback', 'ai'],
+    default: 'fallback'
+  },
   scoreboard: {
     innings: Number,
     battingTeam: String,

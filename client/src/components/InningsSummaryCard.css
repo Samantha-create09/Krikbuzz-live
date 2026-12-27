@@ -1,0 +1,100 @@
+.summary-card {
+  background-color: var(--color-card-bg);
+  border: 1px solid #bfdbfe;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.summary-card__header {
+  padding: 10px var(--space-md);
+  background-color: #eff6ff;
+  border-bottom: 1px solid #dbeafe;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.summary-card__eyebrow {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #1d4ed8;
+}
+
+.summary-card__title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.summary-card__toggle {
+  border: 1px solid #bfdbfe;
+  background-color: #ffffff;
+  color: #1e40af;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.summary-card__toggle:hover {
+  background-color: #dbeafe;
+}
+
+.summary-card__body {
+  padding: 12px var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.summary-card__score {
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--color-pitch-green);
+}
+
+.summary-card__text {
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--color-text-primary);
+}
+
+.summary-highlights {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.summary-highlights__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.81rem;
+  line-height: 1.38;
+  color: var(--color-text-secondary);
+}
+
+.summary-highlights__num {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: var(--color-pitch-green-soft);
+  color: var(--color-pitch-green-text);
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}

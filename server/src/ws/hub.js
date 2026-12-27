@@ -9,6 +9,8 @@ let activeWss = null;
 let ballListener = null;
 let leaderboardListener = null;
 let chatListener = null;
+let commentaryListener = null;
+let inningsSummaryListener = null;
 
 function addClientToRoom(client) {
   let room = rooms.get(client.matchId);
@@ -169,6 +171,46 @@ function handleChatMessage({ matchId, message }) {
   }
 }
 
+function handleCommentaryUpdate({ matchId, seq, commentary, source }) {
+  const room = rooms.get(matchId);
+  if (!room || room.size === 0) {
+    return;
+  }
+
+  const serialized = JSON.stringify({
+    type: 'commentary',
+    matchId,
+    seq,
+    commentary,
+    source
+  });
+
+  for (const client of room) {
+    if (!client.isReplaying && client.ws.readyState === WebSocket.OPEN) {
+      safeSend(client.ws, serialized);
+    }
+  }
+}
+
+function handleInningsSummary({ matchId, summary }) {
+  const room = rooms.get(matchId);
+  if (!room || room.size === 0) {
+    return;
+  }
+
+  const serialized = JSON.stringify({
+    type: 'innings_summary',
+    matchId,
+    summary
+  });
+
+  for (const client of room) {
+    if (!client.isReplaying && client.ws.readyState === WebSocket.OPEN) {
+      safeSend(client.ws, serialized);
+    }
+  }
+}
+
 function attachWebSocketHub(server) {
   const wss = new WebSocketServer({ server, path: '/ws' });
   activeWss = wss;
@@ -191,6 +233,18 @@ function attachWebSocketHub(server) {
   }
   chatListener = handleChatMessage;
   matchEvents.on('chat', chatListener);
+
+  if (commentaryListener) {
+    matchEvents.off('commentaryUpdate', commentaryListener);
+  }
+  commentaryListener = handleCommentaryUpdate;
+  matchEvents.on('commentaryUpdate', commentaryListener);
+
+  if (inningsSummaryListener) {
+    matchEvents.off('inningsSummary', inningsSummaryListener);
+  }
+  inningsSummaryListener = handleInningsSummary;
+  matchEvents.on('inningsSummary', inningsSummaryListener);
 
   const heartbeatInterval = setInterval(() => {
     for (const ws of wss.clients) {
@@ -216,6 +270,14 @@ function attachWebSocketHub(server) {
     if (chatListener) {
       matchEvents.off('chat', chatListener);
       chatListener = null;
+    }
+    if (commentaryListener) {
+      matchEvents.off('commentaryUpdate', commentaryListener);
+      commentaryListener = null;
+    }
+    if (inningsSummaryListener) {
+      matchEvents.off('inningsSummary', inningsSummaryListener);
+      inningsSummaryListener = null;
     }
     rooms.clear();
     activeWss = null;
@@ -354,7 +416,13 @@ function getHubStats() {
   };
 }
 
+function getRoomClientCount(matchId) {
+  const room = rooms.get(matchId);
+  return activeWss && room ? room.size : 0;
+}
+
 module.exports = {
   attachWebSocketHub,
-  getHubStats
+  getHubStats,
+  getRoomClientCount
 };

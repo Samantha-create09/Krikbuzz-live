@@ -11,7 +11,9 @@ export function useMatchSocket({
   initialLastSeq = 0,
   onBall,
   onLeaderboard,
-  onChat
+  onChat,
+  onCommentary,
+  onInningsSummary
 }) {
   const [connectionStatus, setConnectionStatus] = useState(
     enabled ? 'connecting' : 'offline'
@@ -23,6 +25,8 @@ export function useMatchSocket({
   const onBallRef = useRef(onBall);
   const onLeaderboardRef = useRef(onLeaderboard);
   const onChatRef = useRef(onChat);
+  const onCommentaryRef = useRef(onCommentary);
+  const onInningsSummaryRef = useRef(onInningsSummary);
   const hasConnectedOnceRef = useRef(false);
   const retryAttemptRef = useRef(0);
   const sessionReplayCountRef = useRef(0);
@@ -39,6 +43,14 @@ export function useMatchSocket({
   useEffect(() => {
     onChatRef.current = onChat;
   }, [onChat]);
+
+  useEffect(() => {
+    onCommentaryRef.current = onCommentary;
+  }, [onCommentary]);
+
+  useEffect(() => {
+    onInningsSummaryRef.current = onInningsSummary;
+  }, [onInningsSummary]);
 
   // Keep lastSeqRef moving forward if initial HTTP load or admin actions see a newer seq.
   useEffect(() => {
@@ -125,6 +137,20 @@ export function useMatchSocket({
         if (payload.type === 'chat' && payload.message) {
           if (onChatRef.current) {
             onChatRef.current(payload);
+          }
+          return;
+        }
+
+        if (payload.type === 'commentary') {
+          if (onCommentaryRef.current) {
+            onCommentaryRef.current(payload);
+          }
+          return;
+        }
+
+        if (payload.type === 'innings_summary' && payload.summary) {
+          if (onInningsSummaryRef.current) {
+            onInningsSummaryRef.current(payload);
           }
           return;
         }

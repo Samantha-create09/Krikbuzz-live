@@ -7,6 +7,8 @@ import ScoreboardCard from './components/ScoreboardCard';
 import BallFeed from './components/BallFeed';
 import PredictionsPanel from './components/PredictionsPanel';
 import ChatPanel from './components/ChatPanel';
+import InningsSummaryCard from './components/InningsSummaryCard';
+import AskMatchPanel from './components/AskMatchPanel';
 
 const TABS = ['Live', 'Predict', 'Chat', 'Ask AI'];
 const DEMO_MATCH_ID = 'demo';
@@ -94,6 +96,7 @@ function AppShell() {
 
   const [chatMessages, setChatMessages] = useState([]);
   const [chatLoading, setChatLoading] = useState(true);
+  const [summaries, setSummaries] = useState([]);
 
   const refreshMatchScoreboard = useCallback(async () => {
     try {
@@ -127,6 +130,15 @@ function AppShell() {
       // Preserve existing chat view if history fails to load.
     } finally {
       setChatLoading(false);
+    }
+  }, []);
+
+  const loadSummaries = useCallback(async () => {
+    try {
+      const data = await apiRequest(`/api/matches/${DEMO_MATCH_ID}/summaries`);
+      setSummaries(data.summaries || []);
+    } catch (err) {
+      // Preserve existing summaries if background load fails.
     }
   }, []);
 
@@ -181,7 +193,8 @@ function AppShell() {
     loadInitialMatch();
     loadLeaderboard();
     loadChatMessages();
-  }, [loadInitialMatch, loadLeaderboard, loadChatMessages]);
+    loadSummaries();
+  }, [loadInitialMatch, loadLeaderboard, loadChatMessages, loadSummaries]);
 
   useEffect(() => {
     loadMyPredictions();
@@ -230,13 +243,44 @@ function AppShell() {
     }
   }, []);
 
+  // Upgrade a ball's fallback commentary in place when async AI commentary arrives.
+  const handleSocketCommentary = useCallback((payload) => {
+    if (typeof payload.seq !== 'number' || !payload.commentary) {
+      return;
+    }
+    setBalls((prev) =>
+      prev.map((ball) =>
+        ball.seq === payload.seq
+          ? {
+              ...ball,
+              commentary: payload.commentary,
+              commentarySource: payload.source || 'ai'
+            }
+          : ball
+      )
+    );
+  }, []);
+
+  const handleSocketInningsSummary = useCallback((payload) => {
+    const incoming = payload.summary;
+    if (!incoming || !incoming.id) {
+      return;
+    }
+    setSummaries((prev) => {
+      const filtered = prev.filter((item) => item.id !== incoming.id);
+      return [incoming, ...filtered].slice(0, 4);
+    });
+  }, []);
+
   const { connectionStatus, replayedCount } = useMatchSocket({
     matchId: DEMO_MATCH_ID,
     enabled: initialLoaded && !simulatedOffline,
     initialLastSeq: lastSeq,
     onBall: handleSocketBall,
     onLeaderboard: handleSocketLeaderboard,
-    onChat: handleSocketChat
+    onChat: handleSocketChat,
+    onCommentary: handleSocketCommentary,
+    onInningsSummary: handleSocketInningsSummary
   });
 
   // After replaying missed balls across an innings break or new round, sync full player/title metadata.
@@ -393,6 +437,10 @@ function AppShell() {
                 />
               )}
 
+              {!matchLoading && summaries.length > 0 && (
+                <InningsSummaryCard summaries={summaries} />
+              )}
+
               <BallFeed
                 balls={balls}
                 loading={matchLoading}
@@ -459,14 +507,26 @@ function AppShell() {
               />
             </>
           ) : (
-            <section className="status-card" aria-live="polite">
-              <span className="card-eyebrow">Upcoming Phase</span>
-              <h2 className="card-title">{activeTab} Centre</h2>
-              <p className="card-description">
-                This tab will be wired up in an upcoming phase. Switch back to
-                Live to follow the ball-by-ball scoreboard.
-              </p>
-            </section>
+            <>
+              {scoreboard && (
+                <div className="mini-score-strip" aria-label="Current match score">
+                  <div className="mini-score-strip__teams">
+                    <strong>{scoreboard.battingTeam}</strong>{' '}
+                    <span className="mini-score-strip__score">
+                      {scoreboard.runs}/{scoreboard.wickets}
+                    </span>{' '}
+                    <span className="mini-score-strip__overs">
+                      ({scoreboard.overs}/{scoreboard.oversPerInnings || 5} ov)
+                    </span>
+                  </div>
+                  <span className="mini-score-strip__tag">
+                    Inn {scoreboard.innings} · Rd {scoreboard.matchRound}
+                  </span>
+                </div>
+              )}
+
+              <AskMatchPanel matchId={DEMO_MATCH_ID} />
+            </>
           )}
         </main>
 

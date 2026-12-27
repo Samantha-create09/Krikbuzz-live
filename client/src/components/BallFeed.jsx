@@ -64,6 +64,9 @@ function BallFeed({ balls, loading, error }) {
                 <div className="ball-item__content">
                   <span className="ball-item__meta">
                     {ball.bowler} to {ball.batter}
+                    {ball.commentarySource === 'ai' && (
+                      <span className="ball-ai-pill">AI</span>
+                    )}
                   </span>
                   <p className="ball-item__commentary">{ball.commentary}</p>
                 </div>

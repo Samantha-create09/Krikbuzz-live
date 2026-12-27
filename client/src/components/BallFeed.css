@@ -124,9 +124,24 @@
 }
 
 .ball-item__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--color-text-secondary);
+  flex-wrap: wrap;
+}
+
+.ball-ai-pill {
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background-color: #dbeafe;
+  color: #1d4ed8;
 }
 
 .ball-item__commentary {
