@@ -2,19 +2,17 @@ import { useState } from 'react';
 import './InningsSummaryCard.css';
 
 function InningsSummaryCard({ summaries = [] }) {
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [selectedId, setSelectedId] = useState(null);
 
   if (!summaries || summaries.length === 0) {
     return null;
   }
 
-  const safeIndex = selectedIndex < summaries.length ? selectedIndex : 0;
-  const current = summaries[safeIndex];
-  const hasPrevious = summaries.length > 1;
-
-  function handleCycle() {
-    setSelectedIndex((prev) => (prev + 1) % summaries.length);
-  }
+  const visibleTabs = summaries.slice(0, 2);
+  const matched = selectedId
+    ? visibleTabs.find((item) => item.id === selectedId)
+    : null;
+  const current = matched || visibleTabs[0];
 
   return (
     <section className="summary-card" aria-label="Innings AI summary">
@@ -27,18 +25,38 @@ function InningsSummaryCard({ summaries = [] }) {
             Rd {current.matchRound} · Innings {current.innings}
           </h3>
         </div>
-        {hasPrevious && (
-          <button
-            type="button"
-            className="summary-card__toggle"
-            onClick={handleCycle}
-          >
-            {safeIndex === 0 ? 'Previous Innings' : 'Latest Innings'}
-          </button>
-        )}
       </div>
 
-      <div className="summary-card__body">
+      {visibleTabs.length > 1 && (
+        <div
+          className="summary-tabs"
+          role="tablist"
+          aria-label="Choose innings summary"
+        >
+          {visibleTabs.map((item, idx) => {
+            const isActive = item.id === current.id;
+            const prefix = idx === 0 ? 'Latest' : 'Previous';
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={
+                  isActive
+                    ? 'summary-tab summary-tab--active'
+                    : 'summary-tab'
+                }
+                onClick={() => setSelectedId(item.id)}
+              >
+                {prefix} (Rd {item.matchRound} · Inn {item.innings})
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="summary-card__body" role="tabpanel">
         <div className="summary-card__score">{current.scoreLine}</div>
         <p className="summary-card__text">{current.summary}</p>
         <ol className="summary-highlights">

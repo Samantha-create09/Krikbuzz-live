@@ -1,16 +1,12 @@
 const { WebSocket, WebSocketServer } = require('ws');
 const Match = require('../models/Match');
 const Ball = require('../models/Ball');
-const matchEvents = require('../services/matchEvents');
+const { subscribeRealtimeEvent } = require('../services/realtimeBus');
 
 // Track clients per matchId so broadcasts only fan out to sockets watching that match.
 const rooms = new Map();
 let activeWss = null;
-let ballListener = null;
-let leaderboardListener = null;
-let chatListener = null;
-let commentaryListener = null;
-let inningsSummaryListener = null;
+let unsubscribeBus = null;
 
 function addClientToRoom(client) {
   let room = rooms.get(client.matchId);
@@ -215,36 +211,25 @@ function attachWebSocketHub(server) {
   const wss = new WebSocketServer({ server, path: '/ws' });
   activeWss = wss;
 
-  // Replace any prior listeners so attaching the hub never duplicates broadcasts.
-  if (ballListener) {
-    matchEvents.off('ball', ballListener);
+  // Subscribe via the realtime bus (Redis pub/sub or local fallback) so every
+  // server instance fans out events originating on any other instance.
+  if (unsubscribeBus) {
+    unsubscribeBus();
   }
-  ballListener = handleLiveBall;
-  matchEvents.on('ball', ballListener);
-
-  if (leaderboardListener) {
-    matchEvents.off('leaderboardUpdate', leaderboardListener);
-  }
-  leaderboardListener = handleLeaderboardUpdate;
-  matchEvents.on('leaderboardUpdate', leaderboardListener);
-
-  if (chatListener) {
-    matchEvents.off('chat', chatListener);
-  }
-  chatListener = handleChatMessage;
-  matchEvents.on('chat', chatListener);
-
-  if (commentaryListener) {
-    matchEvents.off('commentaryUpdate', commentaryListener);
-  }
-  commentaryListener = handleCommentaryUpdate;
-  matchEvents.on('commentaryUpdate', commentaryListener);
-
-  if (inningsSummaryListener) {
-    matchEvents.off('inningsSummary', inningsSummaryListener);
-  }
-  inningsSummaryListener = handleInningsSummary;
-  matchEvents.on('inningsSummary', inningsSummaryListener);
+  unsubscribeBus = subscribeRealtimeEvent((eventType, payload) => {
+    if (!payload) return;
+    if (eventType === 'ball') {
+      handleLiveBall(payload);
+    } else if (eventType === 'leaderboardUpdate') {
+      handleLeaderboardUpdate(payload);
+    } else if (eventType === 'chat') {
+      handleChatMessage(payload);
+    } else if (eventType === 'commentaryUpdate') {
+      handleCommentaryUpdate(payload);
+    } else if (eventType === 'inningsSummary') {
+      handleInningsSummary(payload);
+    }
+  });
 
   const heartbeatInterval = setInterval(() => {
     for (const ws of wss.clients) {
@@ -259,25 +244,9 @@ function attachWebSocketHub(server) {
 
   wss.on('close', () => {
     clearInterval(heartbeatInterval);
-    if (ballListener) {
-      matchEvents.off('ball', ballListener);
-      ballListener = null;
-    }
-    if (leaderboardListener) {
-      matchEvents.off('leaderboardUpdate', leaderboardListener);
-      leaderboardListener = null;
-    }
-    if (chatListener) {
-      matchEvents.off('chat', chatListener);
-      chatListener = null;
-    }
-    if (commentaryListener) {
-      matchEvents.off('commentaryUpdate', commentaryListener);
-      commentaryListener = null;
-    }
-    if (inningsSummaryListener) {
-      matchEvents.off('inningsSummary', inningsSummaryListener);
-      inningsSummaryListener = null;
+    if (unsubscribeBus) {
+      unsubscribeBus();
+      unsubscribeBus = null;
     }
     rooms.clear();
     activeWss = null;

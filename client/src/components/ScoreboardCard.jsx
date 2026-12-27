@@ -75,7 +75,7 @@ function ScoreboardCard({ scoreboard, recentBalls = [] }) {
           </span>
         </div>
 
-        <div className="sb-score-row">
+        <div className="sb-score-row" aria-live="polite">
           <div className="sb-score-main">
             <span className="sb-runs">
               {scoreboard.runs}/{scoreboard.wickets}

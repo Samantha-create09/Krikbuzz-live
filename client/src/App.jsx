@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from './api/client';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { useMatchSocket } from './hooks/useMatchSocket';
+import {
+  isNotificationSupported,
+  getWicketAlertsPreference,
+  setWicketAlertsPreference,
+  requestWicketAlertPermission,
+  sendWicketNotification
+} from './utils/notifications';
 import AuthModal from './components/AuthModal';
 import ScoreboardCard from './components/ScoreboardCard';
 import BallFeed from './components/BallFeed';
@@ -14,6 +21,33 @@ const TABS = ['Live', 'Predict', 'Chat', 'Ask AI'];
 const DEMO_MATCH_ID = 'demo';
 const MAX_VISIBLE_BALLS = 60;
 const MAX_VISIBLE_CHAT = 80;
+const OFFLINE_CACHE_KEY = 'krikbuzz_offline_cache';
+
+function formatSavedTime(timestamp) {
+  if (!timestamp) return '';
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function readOfflineCache() {
+  try {
+    const raw = localStorage.getItem(OFFLINE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.scoreboard ? parsed : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function writeOfflineCache(snapshot) {
+  try {
+    localStorage.setItem(OFFLINE_CACHE_KEY, JSON.stringify(snapshot));
+  } catch (err) {
+    // Ignore storage quota errors in restricted/private browser contexts.
+  }
+}
 
 // Deduplicate chat messages by id because senders receive both the POST 201 response and the WS broadcast.
 function mergeChatMessages(existing, incoming) {
@@ -90,6 +124,21 @@ function AppShell() {
   const [simulating, setSimulating] = useState(false);
   const [matchError, setMatchError] = useState('');
 
+  const [isBrowserOffline, setIsBrowserOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+  const [usingCachedData, setUsingCachedData] = useState(false);
+  const [offlineSavedAt, setOfflineSavedAt] = useState(null);
+
+  const [wicketAlertsEnabled, setWicketAlertsEnabled] = useState(() =>
+    getWicketAlertsPreference()
+  );
+  const [alertStatusNote, setAlertStatusNote] = useState('');
+  const [wicketToast, setWicketToast] = useState(null);
+  const wicketAlertsRef = useRef(wicketAlertsEnabled);
+  const wicketToastTimerRef = useRef(null);
+  const tabRefs = useRef([]);
+
   const [leaderboard, setLeaderboard] = useState([]);
   const [myPredictions, setMyPredictions] = useState([]);
   const [lastScoredInfo, setLastScoredInfo] = useState(null);
@@ -97,6 +146,64 @@ function AppShell() {
   const [chatMessages, setChatMessages] = useState([]);
   const [chatLoading, setChatLoading] = useState(true);
   const [summaries, setSummaries] = useState([]);
+
+  useEffect(() => {
+    wicketAlertsRef.current = wicketAlertsEnabled;
+  }, [wicketAlertsEnabled]);
+
+  useEffect(() => {
+    function handleOnline() {
+      setIsBrowserOffline(false);
+      setUsingCachedData(false);
+    }
+    function handleOffline() {
+      setIsBrowserOffline(true);
+    }
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      if (wicketToastTimerRef.current) {
+        clearTimeout(wicketToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Persist the latest match snapshot locally so the PWA stays readable when offline.
+  useEffect(() => {
+    if (!scoreboard) return;
+    const savedAt = Date.now();
+    writeOfflineCache({
+      scoreboard,
+      balls: balls.slice(-20),
+      summaries,
+      savedAt
+    });
+    if (!usingCachedData && !isBrowserOffline) {
+      setOfflineSavedAt(savedAt);
+    }
+  }, [scoreboard, balls, summaries, usingCachedData, isBrowserOffline]);
+
+  const showWicketBanner = useCallback((ball, nextScoreboard) => {
+    const outBatter = ball.dismissedBatter || ball.batter || 'Batter';
+    const scoreText = nextScoreboard
+      ? `${nextScoreboard.battingTeam} ${nextScoreboard.runs}/${nextScoreboard.wickets}`
+      : '';
+
+    setWicketToast({
+      title: `WICKET! ${outBatter} OUT!`,
+      body: `${ball.wicketType || 'Out'} by ${ball.bowler}${scoreText ? ` · ${scoreText}` : ''}`
+    });
+
+    if (wicketToastTimerRef.current) {
+      clearTimeout(wicketToastTimerRef.current);
+    }
+    wicketToastTimerRef.current = setTimeout(() => {
+      setWicketToast(null);
+      wicketToastTimerRef.current = null;
+    }, 5000);
+  }, []);
 
   const refreshMatchScoreboard = useCallback(async () => {
     try {
@@ -181,9 +288,20 @@ function AppShell() {
 
       setBalls(loadedBalls.slice(-MAX_VISIBLE_BALLS));
       setLastSeq(maxSeq);
+      setUsingCachedData(false);
       setInitialLoaded(true);
     } catch (err) {
-      setMatchError(err.message || 'Unable to load match data.');
+      const cached = readOfflineCache();
+      if (cached) {
+        setScoreboard(cached.scoreboard);
+        setBalls(cached.balls || []);
+        setSummaries(cached.summaries || []);
+        setOfflineSavedAt(cached.savedAt || null);
+        setUsingCachedData(true);
+        setInitialLoaded(true);
+      } else {
+        setMatchError(err.message || 'Unable to load match data.');
+      }
     } finally {
       setMatchLoading(false);
     }
@@ -200,21 +318,32 @@ function AppShell() {
     loadMyPredictions();
   }, [loadMyPredictions]);
 
-  const handleSocketBall = useCallback((payload) => {
-    const incomingBall = payload.ball;
-    const incomingSeq =
-      typeof payload.seq === 'number' ? payload.seq : incomingBall.seq;
+  const handleSocketBall = useCallback(
+    (payload) => {
+      const incomingBall = payload.ball;
+      const incomingSeq =
+        typeof payload.seq === 'number' ? payload.seq : incomingBall.seq;
 
-    setBalls((prev) => mergeBallsBySeq(prev, [incomingBall]));
-    setLastSeq((prev) => (incomingSeq > prev ? incomingSeq : prev));
+      setBalls((prev) => mergeBallsBySeq(prev, [incomingBall]));
+      setLastSeq((prev) => (incomingSeq > prev ? incomingSeq : prev));
 
-    if (payload.scoreboard) {
-      // Merge so partial historical replay snapshots never wipe out title, matchRound, or player names.
-      setScoreboard((prev) =>
-        prev ? { ...prev, ...payload.scoreboard } : payload.scoreboard
-      );
-    }
-  }, []);
+      if (payload.scoreboard) {
+        // Merge so partial historical replay snapshots never wipe out title, matchRound, or player names.
+        setScoreboard((prev) =>
+          prev ? { ...prev, ...payload.scoreboard } : payload.scoreboard
+        );
+      }
+
+      // Only trigger live wicket banners and browser notifications for real-time balls, not replay history.
+      if (!payload.replay && incomingBall.isWicket) {
+        showWicketBanner(incomingBall, payload.scoreboard);
+        if (wicketAlertsRef.current) {
+          void sendWicketNotification(incomingBall, payload.scoreboard);
+        }
+      }
+    },
+    [showWicketBanner]
+  );
 
   // Push fresh standings and update the signed-in fan's own pending rows right when an over finishes.
   const handleSocketLeaderboard = useCallback(
@@ -274,7 +403,7 @@ function AppShell() {
 
   const { connectionStatus, replayedCount } = useMatchSocket({
     matchId: DEMO_MATCH_ID,
-    enabled: initialLoaded && !simulatedOffline,
+    enabled: initialLoaded && !simulatedOffline && !isBrowserOffline,
     initialLastSeq: lastSeq,
     onBall: handleSocketBall,
     onLeaderboard: handleSocketLeaderboard,
@@ -299,6 +428,28 @@ function AppShell() {
     loadMyPredictions,
     user
   ]);
+
+  async function handleToggleWicketAlerts() {
+    setAlertStatusNote('');
+    if (!isNotificationSupported()) {
+      setAlertStatusNote('Browser notifications are not supported here.');
+      return;
+    }
+
+    if (wicketAlertsEnabled) {
+      setWicketAlertsPreference(false);
+      setWicketAlertsEnabled(false);
+      return;
+    }
+
+    const result = await requestWicketAlertPermission();
+    if (result === 'granted') {
+      setWicketAlertsEnabled(true);
+    } else if (result === 'denied') {
+      setWicketAlertsEnabled(false);
+      setAlertStatusNote('Notifications blocked in browser settings.');
+    }
+  }
 
   async function handleSimulateBall() {
     setSimulating(true);
@@ -330,7 +481,23 @@ function AppShell() {
     setChatMessages((prev) => mergeChatMessages(prev, [message]));
   }
 
-  const effectiveStatus = simulatedOffline ? 'offline' : connectionStatus;
+  function handleTabKeyDown(event, index) {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
+      return;
+    }
+    event.preventDefault();
+    const step = event.key === 'ArrowRight' ? 1 : -1;
+    const nextIndex = (index + step + TABS.length) % TABS.length;
+    setActiveTab(TABS[nextIndex]);
+    if (tabRefs.current[nextIndex]) {
+      tabRefs.current[nextIndex].focus();
+    }
+  }
+
+  const effectiveStatus =
+    simulatedOffline || isBrowserOffline ? 'offline' : connectionStatus;
+  const showOfflineBanner =
+    (isBrowserOffline || usingCachedData) && Boolean(scoreboard);
   const recentBalls = balls.slice(-6);
   const statusMeta = getHeaderStatusMeta(effectiveStatus);
 
@@ -346,38 +513,78 @@ function AppShell() {
             </span>
           </div>
 
-          <div className="header-auth">
-            {authLoading ? null : user ? (
-              <div className="user-bar">
-                <span className="user-name" title={user.name}>
-                  {user.name}
-                </span>
-                <span
-                  className={
-                    user.role === 'admin'
-                      ? 'role-pill role-pill--admin'
-                      : 'role-pill role-pill--fan'
-                  }
+          <div className="header-actions">
+            <button
+              type="button"
+              className={
+                wicketAlertsEnabled
+                  ? 'header-alert-btn header-alert-btn--on'
+                  : 'header-alert-btn'
+              }
+              onClick={handleToggleWicketAlerts}
+              aria-pressed={wicketAlertsEnabled}
+              title={
+                wicketAlertsEnabled
+                  ? 'Disable wicket push notifications'
+                  : 'Enable wicket push notifications'
+              }
+            >
+              {wicketAlertsEnabled ? 'Alerts On' : 'Wicket Alerts'}
+            </button>
+
+            <div className="header-auth">
+              {authLoading ? null : user ? (
+                <div className="user-bar">
+                  <span className="user-name" title={user.name}>
+                    {user.name}
+                  </span>
+                  <span
+                    className={
+                      user.role === 'admin'
+                        ? 'role-pill role-pill--admin'
+                        : 'role-pill role-pill--fan'
+                    }
+                  >
+                    {user.role.toUpperCase()}
+                  </span>
+                  <button type="button" className="header-btn" onClick={logout}>
+                    Log Out
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="header-btn header-btn--primary"
+                  onClick={() => setAuthModalOpen(true)}
                 >
-                  {user.role.toUpperCase()}
-                </span>
-                <button type="button" className="header-btn" onClick={logout}>
-                  Log Out
+                  Log In
                 </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="header-btn header-btn--primary"
-                onClick={() => setAuthModalOpen(true)}
-              >
-                Log In
-              </button>
-            )}
+              )}
+            </div>
           </div>
         </header>
 
-        <main className="main-content">
+        <main className="main-content" id={`panel-${activeTab}`} role="tabpanel">
+          {showOfflineBanner && (
+            <div className="offline-banner" role="status" aria-live="polite">
+              Offline Mode · Showing cached scorecard
+              {offlineSavedAt ? ` (saved at ${formatSavedTime(offlineSavedAt)})` : ''}
+            </div>
+          )}
+
+          {alertStatusNote && (
+            <div className="offline-banner" role="status" aria-live="polite">
+              {alertStatusNote}
+            </div>
+          )}
+
+          {wicketToast && (
+            <div className="wicket-toast" role="alert" aria-live="polite">
+              <strong>{wicketToast.title}</strong>
+              <span>{wicketToast.body}</span>
+            </div>
+          )}
+
           {activeTab === 'Live' ? (
             <>
               <div className="live-toolbar">
@@ -403,7 +610,7 @@ function AppShell() {
                         : 'action-btn'
                     }
                     onClick={() => setSimulatedOffline((prev) => !prev)}
-                    disabled={matchLoading || !initialLoaded}
+                    disabled={matchLoading || !initialLoaded || isBrowserOffline}
                   >
                     {simulatedOffline ? 'Reconnect Now' : 'Simulate Offline'}
                   </button>
@@ -530,16 +737,27 @@ function AppShell() {
           )}
         </main>
 
-        <nav className="bottom-nav" aria-label="Primary navigation">
-          {TABS.map((tab) => {
+        <nav
+          className="bottom-nav"
+          role="tablist"
+          aria-label="Primary navigation"
+        >
+          {TABS.map((tab, index) => {
             const isActive = tab === activeTab;
             return (
               <button
                 key={tab}
+                ref={(el) => {
+                  tabRefs.current[index] = el;
+                }}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-controls={`panel-${tab}`}
+                tabIndex={isActive ? 0 : -1}
                 className={isActive ? 'nav-tab nav-tab--active' : 'nav-tab'}
                 onClick={() => setActiveTab(tab)}
-                aria-current={isActive ? 'page' : undefined}
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
               >
                 <span className="nav-indicator" aria-hidden="true" />
                 <span>{tab}</span>

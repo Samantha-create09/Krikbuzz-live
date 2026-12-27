@@ -31,21 +31,36 @@
   color: var(--color-text-primary);
 }
 
-.summary-card__toggle {
-  border: 1px solid #bfdbfe;
-  background-color: #ffffff;
-  color: #1e40af;
+.summary-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 8px 12px 0;
+}
+
+.summary-tab {
+  border: 1px solid var(--color-border);
+  background-color: #f8fafc;
+  color: var(--color-text-secondary);
   font-family: inherit;
   font-size: 0.72rem;
   font-weight: 700;
-  padding: 4px 9px;
+  padding: 6px 8px;
   border-radius: var(--radius-pill);
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.summary-card__toggle:hover {
-  background-color: #dbeafe;
+.summary-tab:hover {
+  border-color: var(--color-pitch-green);
+}
+
+.summary-tab--active {
+  background-color: var(--color-pitch-green);
+  border-color: var(--color-pitch-green);
+  color: #ffffff;
 }
 
 .summary-card__body {

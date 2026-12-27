@@ -510,6 +510,15 @@ async function simulateNextBallInternal(matchId, override = {}) {
     });
   }
 
+  // Prune very old balls asynchronously every 200 deliveries so MongoDB Atlas free-tier
+  // storage stays bounded while preserving 5,000 balls of replay history.
+  if (seq % 200 === 0 && seq > 5000) {
+    const pruneBeforeSeq = seq - 5000;
+    Ball.deleteMany({ matchId, seq: { $lte: pruneBeforeSeq } }).catch((err) => {
+      console.warn('Old ball cleanup warning:', err.message);
+    });
+  }
+
   return { ball, scoreboard };
 }
 

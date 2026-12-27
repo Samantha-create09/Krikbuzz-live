@@ -1,6 +1,11 @@
 const DEFAULT_GEMINI_LIGHT_MODEL = 'gemini-3.5-flash-lite';
 const DEFAULT_GEMINI_STRONG_MODEL = 'gemini-3.8-flash';
 const DEFAULT_GROQ_FALLBACK_MODEL = 'openai/gpt-oss-20b';
+const GEMINI_COOLDOWN_MS = 30000;
+
+// Short cooldown per Gemini model after 429/503 spikes so traffic routes straight to Groq
+// instead of stalling every request for 5-8s and spamming error logs.
+const geminiCooldowns = new Map();
 
 function extractJsonObject(text) {
   if (typeof text !== 'string') {
@@ -180,8 +185,10 @@ async function generateText({
   maxTokens = 150,
   temperature = 0.2,
   jsonMode = false,
-  timeoutMs = 4500
+  timeoutMs
 }) {
+  const effectiveTimeoutMs =
+    typeof timeoutMs === 'number' ? timeoutMs : tier === 'strong' ? 8000 : 5500;
   const geminiKey = process.env.GEMINI_API_KEY;
   const groqKey = process.env.GROQ_API_KEY;
   const geminiModel =
@@ -192,7 +199,10 @@ async function generateText({
 
   let geminiError = null;
 
-  if (geminiKey) {
+  const cooldownUntil = geminiCooldowns.get(geminiModel) || 0;
+  const isCoolingDown = Date.now() < cooldownUntil;
+
+  if (geminiKey && !(isCoolingDown && groqKey)) {
     try {
       return await callGemini({
         model: geminiModel,
@@ -202,10 +212,13 @@ async function generateText({
         maxTokens,
         temperature,
         jsonMode,
-        timeoutMs
+        timeoutMs: effectiveTimeoutMs
       });
     } catch (err) {
       geminiError = err;
+      if (err && (err.status === 429 || err.status === 503)) {
+        geminiCooldowns.set(geminiModel, Date.now() + GEMINI_COOLDOWN_MS);
+      }
       if (!groqKey || !shouldFallbackToGroq(err)) {
         throw err;
       }
@@ -227,7 +240,7 @@ async function generateText({
         maxTokens,
         temperature,
         jsonMode,
-        timeoutMs
+        timeoutMs: effectiveTimeoutMs
       });
     } catch (groqError) {
       const reason = geminiError
