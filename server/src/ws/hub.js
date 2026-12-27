@@ -8,6 +8,7 @@ const rooms = new Map();
 let activeWss = null;
 let ballListener = null;
 let leaderboardListener = null;
+let chatListener = null;
 
 function addClientToRoom(client) {
   let room = rooms.get(client.matchId);
@@ -148,6 +149,26 @@ function handleLeaderboardUpdate({
   }
 }
 
+function handleChatMessage({ matchId, message }) {
+  const room = rooms.get(matchId);
+  if (!room || room.size === 0) {
+    return;
+  }
+
+  // Serialize once for all connected sockets in the match room.
+  const serialized = JSON.stringify({
+    type: 'chat',
+    matchId,
+    message
+  });
+
+  for (const client of room) {
+    if (!client.isReplaying && client.ws.readyState === WebSocket.OPEN) {
+      safeSend(client.ws, serialized);
+    }
+  }
+}
+
 function attachWebSocketHub(server) {
   const wss = new WebSocketServer({ server, path: '/ws' });
   activeWss = wss;
@@ -164,6 +185,12 @@ function attachWebSocketHub(server) {
   }
   leaderboardListener = handleLeaderboardUpdate;
   matchEvents.on('leaderboardUpdate', leaderboardListener);
+
+  if (chatListener) {
+    matchEvents.off('chat', chatListener);
+  }
+  chatListener = handleChatMessage;
+  matchEvents.on('chat', chatListener);
 
   const heartbeatInterval = setInterval(() => {
     for (const ws of wss.clients) {
@@ -185,6 +212,10 @@ function attachWebSocketHub(server) {
     if (leaderboardListener) {
       matchEvents.off('leaderboardUpdate', leaderboardListener);
       leaderboardListener = null;
+    }
+    if (chatListener) {
+      matchEvents.off('chat', chatListener);
+      chatListener = null;
     }
     rooms.clear();
     activeWss = null;

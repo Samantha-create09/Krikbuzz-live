@@ -10,7 +10,8 @@ export function useMatchSocket({
   enabled,
   initialLastSeq = 0,
   onBall,
-  onLeaderboard
+  onLeaderboard,
+  onChat
 }) {
   const [connectionStatus, setConnectionStatus] = useState(
     enabled ? 'connecting' : 'offline'
@@ -21,6 +22,7 @@ export function useMatchSocket({
   const lastSeqRef = useRef(initialLastSeq);
   const onBallRef = useRef(onBall);
   const onLeaderboardRef = useRef(onLeaderboard);
+  const onChatRef = useRef(onChat);
   const hasConnectedOnceRef = useRef(false);
   const retryAttemptRef = useRef(0);
   const sessionReplayCountRef = useRef(0);
@@ -33,6 +35,10 @@ export function useMatchSocket({
   useEffect(() => {
     onLeaderboardRef.current = onLeaderboard;
   }, [onLeaderboard]);
+
+  useEffect(() => {
+    onChatRef.current = onChat;
+  }, [onChat]);
 
   // Keep lastSeqRef moving forward if initial HTTP load or admin actions see a newer seq.
   useEffect(() => {
@@ -112,6 +118,13 @@ export function useMatchSocket({
         if (payload.type === 'leaderboard') {
           if (onLeaderboardRef.current) {
             onLeaderboardRef.current(payload);
+          }
+          return;
+        }
+
+        if (payload.type === 'chat' && payload.message) {
+          if (onChatRef.current) {
+            onChatRef.current(payload);
           }
           return;
         }

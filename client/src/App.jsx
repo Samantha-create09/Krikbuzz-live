@@ -6,10 +6,32 @@ import AuthModal from './components/AuthModal';
 import ScoreboardCard from './components/ScoreboardCard';
 import BallFeed from './components/BallFeed';
 import PredictionsPanel from './components/PredictionsPanel';
+import ChatPanel from './components/ChatPanel';
 
 const TABS = ['Live', 'Predict', 'Chat', 'Ask AI'];
 const DEMO_MATCH_ID = 'demo';
 const MAX_VISIBLE_BALLS = 60;
+const MAX_VISIBLE_CHAT = 80;
+
+// Deduplicate chat messages by id because senders receive both the POST 201 response and the WS broadcast.
+function mergeChatMessages(existing, incoming) {
+  if (!incoming || incoming.length === 0) {
+    return existing;
+  }
+  const map = new Map();
+  for (const msg of existing) {
+    map.set(msg.id, msg);
+  }
+  for (const msg of incoming) {
+    map.set(msg.id, msg);
+  }
+  const merged = Array.from(map.values()).sort(
+    (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
+  );
+  return merged.length > MAX_VISIBLE_CHAT
+    ? merged.slice(-MAX_VISIBLE_CHAT)
+    : merged;
+}
 
 // Merge incoming balls with deduplication by monotonic seq and cap UI history for fast rendering.
 function mergeBallsBySeq(existing, incoming) {
@@ -70,6 +92,9 @@ function AppShell() {
   const [myPredictions, setMyPredictions] = useState([]);
   const [lastScoredInfo, setLastScoredInfo] = useState(null);
 
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatLoading, setChatLoading] = useState(true);
+
   const refreshMatchScoreboard = useCallback(async () => {
     try {
       const matchData = await apiRequest('/api/matches');
@@ -90,6 +115,18 @@ function AppShell() {
       setLeaderboard(data.leaderboard || []);
     } catch (err) {
       // Preserve existing standings if a background fetch fails.
+    }
+  }, []);
+
+  const loadChatMessages = useCallback(async () => {
+    setChatLoading(true);
+    try {
+      const data = await apiRequest(`/api/matches/${DEMO_MATCH_ID}/chat`);
+      setChatMessages(mergeChatMessages([], data.messages || []));
+    } catch (err) {
+      // Preserve existing chat view if history fails to load.
+    } finally {
+      setChatLoading(false);
     }
   }, []);
 
@@ -143,7 +180,8 @@ function AppShell() {
   useEffect(() => {
     loadInitialMatch();
     loadLeaderboard();
-  }, [loadInitialMatch, loadLeaderboard]);
+    loadChatMessages();
+  }, [loadInitialMatch, loadLeaderboard, loadChatMessages]);
 
   useEffect(() => {
     loadMyPredictions();
@@ -186,12 +224,19 @@ function AppShell() {
     [user, loadMyPredictions]
   );
 
+  const handleSocketChat = useCallback((payload) => {
+    if (payload.message) {
+      setChatMessages((prev) => mergeChatMessages(prev, [payload.message]));
+    }
+  }, []);
+
   const { connectionStatus, replayedCount } = useMatchSocket({
     matchId: DEMO_MATCH_ID,
     enabled: initialLoaded && !simulatedOffline,
     initialLastSeq: lastSeq,
     onBall: handleSocketBall,
-    onLeaderboard: handleSocketLeaderboard
+    onLeaderboard: handleSocketLeaderboard,
+    onChat: handleSocketChat
   });
 
   // After replaying missed balls across an innings break or new round, sync full player/title metadata.
@@ -235,6 +280,10 @@ function AppShell() {
   function handlePredictionCreated(prediction) {
     setMyPredictions((prev) => [prediction, ...prev]);
     loadLeaderboard();
+  }
+
+  function handleChatMessageSent(message) {
+    setChatMessages((prev) => mergeChatMessages(prev, [message]));
   }
 
   const effectiveStatus = simulatedOffline ? 'offline' : connectionStatus;
@@ -378,6 +427,34 @@ function AppShell() {
                 myPredictions={myPredictions}
                 lastScoredInfo={lastScoredInfo}
                 onPredictionCreated={handlePredictionCreated}
+                onOpenAuth={() => setAuthModalOpen(true)}
+              />
+            </>
+          ) : activeTab === 'Chat' ? (
+            <>
+              {scoreboard && (
+                <div className="mini-score-strip" aria-label="Current match score">
+                  <div className="mini-score-strip__teams">
+                    <strong>{scoreboard.battingTeam}</strong>{' '}
+                    <span className="mini-score-strip__score">
+                      {scoreboard.runs}/{scoreboard.wickets}
+                    </span>{' '}
+                    <span className="mini-score-strip__overs">
+                      ({scoreboard.overs}/{scoreboard.oversPerInnings || 5} ov)
+                    </span>
+                  </div>
+                  <span className="mini-score-strip__tag">
+                    Inn {scoreboard.innings} · Rd {scoreboard.matchRound}
+                  </span>
+                </div>
+              )}
+
+              <ChatPanel
+                matchId={DEMO_MATCH_ID}
+                messages={chatMessages}
+                loading={chatLoading}
+                user={user}
+                onMessageSent={handleChatMessageSent}
                 onOpenAuth={() => setAuthModalOpen(true)}
               />
             </>

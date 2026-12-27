@@ -29,6 +29,7 @@ const userSchema = new mongoose.Schema(
   }
 );
 
+// Central serializer so passwordHash is never accidentally leaked in API responses.
 userSchema.methods.toPublicJSON = function toPublicJSON() {
   return {
     id: this._id.toString(),

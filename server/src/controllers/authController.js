@@ -47,9 +47,10 @@ async function signup(req, res) {
       return res.status(409).json({ error: 'Email already registered' });
     }
 
+    // Cost factor 10 balances strong brute-force resistance against fast login latency.
     const passwordHash = await bcrypt.hash(cleanPassword, 10);
 
-    // Always force role to 'fan' regardless of what the client sends
+    // Always force role to 'fan' on public signup so callers cannot self-escalate to 'admin'.
     const user = await User.create({
       name: cleanName,
       email: cleanEmail,

@@ -1,6 +1,8 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
+// Verify the Bearer JWT signature and re-load the user from MongoDB (minus passwordHash)
+// so revoked or deleted accounts lose access immediately.
 async function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const [scheme, token] = header.split(' ');
@@ -29,6 +31,7 @@ async function requireAuth(req, res, next) {
   }
 }
 
+// Enforce role checks on the server after requireAuth — never trust role flags sent by the client.
 function requireRole(role) {
   return (req, res, next) => {
     if (!req.user || req.user.role !== role) {
