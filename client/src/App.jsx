@@ -110,6 +110,123 @@ function getToolbarStatusText(status) {
   return 'Reconnecting...';
 }
 
+function getTeamStripClass(teamName) {
+  const normalized = (teamName || '').toLowerCase();
+  if (normalized.includes('ind')) {
+    return 'mini-score-strip mini-score-strip--ind';
+  }
+  if (normalized.includes('aus')) {
+    return 'mini-score-strip mini-score-strip--aus';
+  }
+  return 'mini-score-strip';
+}
+
+function getTeamBadgeClass(teamName) {
+  const normalized = (teamName || '').toLowerCase();
+  if (normalized.includes('ind')) return 'strip-team-badge strip-team-badge--ind';
+  if (normalized.includes('aus')) return 'strip-team-badge strip-team-badge--aus';
+  return 'strip-team-badge';
+}
+
+function NavIcon({ tab }) {
+  if (tab === 'Live') {
+    return (
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="2.2" />
+        <path d="M16.24 7.76a6 6 0 0 1 0 8.49" />
+        <path d="M7.76 16.24a6 6 0 0 1 0-8.49" />
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        <path d="M4.93 19.07a10 10 0 0 1 0-14.14" />
+      </svg>
+    );
+  }
+  if (tab === 'Predict') {
+    return (
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+        <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+        <path d="M4 22h16" />
+        <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+        <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+        <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+      </svg>
+    );
+  }
+  if (tab === 'Chat') {
+    return (
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+    </svg>
+  );
+}
+
+function BellIcon({ active }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+      {active && <path d="M4.2 4.2A11 11 0 0 0 2 10" />}
+      {active && <path d="M19.8 4.2A11 11 0 0 1 22 10" />}
+    </svg>
+  );
+}
+
 function AppShell() {
   const { user, loading: authLoading, logout } = useAuth();
   const [activeTab, setActiveTab] = useState('Live');
@@ -529,7 +646,8 @@ function AppShell() {
                   : 'Enable wicket push notifications'
               }
             >
-              {wicketAlertsEnabled ? 'Alerts On' : 'Wicket Alerts'}
+              <BellIcon active={wicketAlertsEnabled} />
+              <span>{wicketAlertsEnabled ? 'Alerts On' : 'Wicket Alerts'}</span>
             </button>
 
             <div className="header-auth">
@@ -657,8 +775,18 @@ function AppShell() {
           ) : activeTab === 'Predict' ? (
             <>
               {scoreboard && (
-                <div className="mini-score-strip" aria-label="Current match score">
+                <div
+                  className={getTeamStripClass(scoreboard.battingTeam)}
+                  aria-label="Current match score"
+                >
                   <div className="mini-score-strip__teams">
+                    <span className={getTeamBadgeClass(scoreboard.battingTeam)}>
+                      {scoreboard.battingTeam.toLowerCase().includes('ind')
+                        ? 'IND'
+                        : scoreboard.battingTeam.toLowerCase().includes('aus')
+                          ? 'AUS'
+                          : scoreboard.battingTeam.slice(0, 3).toUpperCase()}
+                    </span>
                     <strong>{scoreboard.battingTeam}</strong>{' '}
                     <span className="mini-score-strip__score">
                       {scoreboard.runs}/{scoreboard.wickets}
@@ -688,8 +816,18 @@ function AppShell() {
           ) : activeTab === 'Chat' ? (
             <>
               {scoreboard && (
-                <div className="mini-score-strip" aria-label="Current match score">
+                <div
+                  className={getTeamStripClass(scoreboard.battingTeam)}
+                  aria-label="Current match score"
+                >
                   <div className="mini-score-strip__teams">
+                    <span className={getTeamBadgeClass(scoreboard.battingTeam)}>
+                      {scoreboard.battingTeam.toLowerCase().includes('ind')
+                        ? 'IND'
+                        : scoreboard.battingTeam.toLowerCase().includes('aus')
+                          ? 'AUS'
+                          : scoreboard.battingTeam.slice(0, 3).toUpperCase()}
+                    </span>
                     <strong>{scoreboard.battingTeam}</strong>{' '}
                     <span className="mini-score-strip__score">
                       {scoreboard.runs}/{scoreboard.wickets}
@@ -716,8 +854,18 @@ function AppShell() {
           ) : (
             <>
               {scoreboard && (
-                <div className="mini-score-strip" aria-label="Current match score">
+                <div
+                  className={getTeamStripClass(scoreboard.battingTeam)}
+                  aria-label="Current match score"
+                >
                   <div className="mini-score-strip__teams">
+                    <span className={getTeamBadgeClass(scoreboard.battingTeam)}>
+                      {scoreboard.battingTeam.toLowerCase().includes('ind')
+                        ? 'IND'
+                        : scoreboard.battingTeam.toLowerCase().includes('aus')
+                          ? 'AUS'
+                          : scoreboard.battingTeam.slice(0, 3).toUpperCase()}
+                    </span>
                     <strong>{scoreboard.battingTeam}</strong>{' '}
                     <span className="mini-score-strip__score">
                       {scoreboard.runs}/{scoreboard.wickets}
@@ -760,7 +908,8 @@ function AppShell() {
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
               >
                 <span className="nav-indicator" aria-hidden="true" />
-                <span>{tab}</span>
+                <NavIcon tab={tab} />
+                <span className="nav-label">{tab}</span>
               </button>
             );
           })}

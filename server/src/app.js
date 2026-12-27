@@ -31,6 +31,12 @@ const shouldServeClient =
   process.env.NODE_ENV === 'production' || fs.existsSync(clientDistPath);
 
 if (shouldServeClient && fs.existsSync(clientDistPath)) {
+  // Always serve the Service Worker uncached so browsers pick up PWA updates promptly.
+  app.get('/sw.js', (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    return res.sendFile(path.join(clientDistPath, 'sw.js'));
+  });
+
   app.use(express.static(clientDistPath));
 
   // SPA fallback: return index.html for client-side GET routes while letting /api and /ws pass through.

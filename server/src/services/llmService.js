@@ -7,6 +7,18 @@ const GEMINI_COOLDOWN_MS = 30000;
 // instead of stalling every request for 5-8s and spamming error logs.
 const geminiCooldowns = new Map();
 
+function normalizeWhitespace(text) {
+  if (typeof text !== 'string') {
+    return '';
+  }
+  // Models like openai/gpt-oss-20b occasionally emit narrow non-breaking spaces or
+  // non-breaking hyphens inside player names/phrases; normalize them cleanly.
+  return text
+    .replace(/[\u00a0\u2007\u202f]/g, ' ')
+    .replace(/\u2011/g, '-')
+    .trim();
+}
+
 function extractJsonObject(text) {
   if (typeof text !== 'string') {
     return null;
@@ -87,10 +99,11 @@ async function callGemini({
 
     const data = await response.json();
     const parts = data?.candidates?.[0]?.content?.parts || [];
-    const text = parts
-      .map((part) => (typeof part.text === 'string' ? part.text : ''))
-      .join('')
-      .trim();
+    const text = normalizeWhitespace(
+      parts
+        .map((part) => (typeof part.text === 'string' ? part.text : ''))
+        .join('')
+    );
 
     if (!text) {
       throw new Error('Gemini returned an empty response');
@@ -157,7 +170,7 @@ async function callGroq({
     }
 
     const data = await response.json();
-    const text = (data?.choices?.[0]?.message?.content || '').trim();
+    const text = normalizeWhitespace(data?.choices?.[0]?.message?.content || '');
 
     if (!text) {
       throw new Error('Groq returned an empty response');

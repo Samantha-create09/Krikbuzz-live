@@ -12,6 +12,14 @@
   --color-pitch-green-soft: #dcfce7;
   --color-pitch-green-text: #14532d;
 
+  /* Team Country Accents */
+  --color-team-ind: #1d4ed8;
+  --color-team-ind-bg: #dbeafe;
+  --color-team-ind-border: #93c5fd;
+  --color-team-aus: #b45309;
+  --color-team-aus-bg: #fef3c7;
+  --color-team-aus-border: #fcd34d;
+
   /* Status & Semantic Colors */
   --color-text-primary: #0f172a;
   --color-text-secondary: #475569;

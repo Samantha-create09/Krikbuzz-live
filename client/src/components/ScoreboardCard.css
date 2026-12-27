@@ -72,13 +72,48 @@
 }
 
 .sb-teams {
-  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.84rem;
   color: var(--color-text-secondary);
+  flex-wrap: wrap;
 }
 
 .sb-teams strong {
   color: var(--color-text-primary);
   font-weight: 700;
+}
+
+.sb-vs {
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+}
+
+.team-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface-bg);
+  color: var(--color-text-secondary);
+}
+
+.team-pill--ind {
+  color: var(--color-team-ind);
+  background-color: var(--color-team-ind-bg);
+  border-color: var(--color-team-ind-border);
+}
+
+.team-pill--aus {
+  color: var(--color-team-aus);
+  background-color: var(--color-team-aus-bg);
+  border-color: var(--color-team-aus-border);
 }
 
 .sb-innings-tag {

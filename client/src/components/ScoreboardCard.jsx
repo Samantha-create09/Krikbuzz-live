@@ -31,6 +31,25 @@ function getBallPillInfo(ball) {
   };
 }
 
+function getTeamBadgeClass(teamName) {
+  const normalized = (teamName || '').toLowerCase();
+  if (normalized.includes('ind')) {
+    return 'team-pill team-pill--ind';
+  }
+  if (normalized.includes('aus')) {
+    return 'team-pill team-pill--aus';
+  }
+  return 'team-pill';
+}
+
+function getTeamShort(teamName, fallback) {
+  if (fallback) return fallback;
+  const normalized = (teamName || '').toLowerCase();
+  if (normalized.includes('ind')) return 'IND';
+  if (normalized.includes('aus')) return 'AUS';
+  return (teamName || 'TM').slice(0, 3).toUpperCase();
+}
+
 function ScoreboardCard({ scoreboard, recentBalls = [] }) {
   if (!scoreboard) {
     return null;
@@ -67,8 +86,15 @@ function ScoreboardCard({ scoreboard, recentBalls = [] }) {
       <div className="scoreboard-card__body">
         <div className="sb-matchup">
           <div className="sb-teams">
-            <strong>{scoreboard.battingTeam}</strong> vs{' '}
-            {scoreboard.bowlingTeam}
+            <span className={getTeamBadgeClass(scoreboard.battingTeam)}>
+              {getTeamShort(scoreboard.battingTeam)}
+            </span>
+            <strong>{scoreboard.battingTeam}</strong>
+            <span className="sb-vs">vs</span>
+            <span className={getTeamBadgeClass(scoreboard.bowlingTeam)}>
+              {getTeamShort(scoreboard.bowlingTeam)}
+            </span>
+            <span>{scoreboard.bowlingTeam}</span>
           </div>
           <span className="sb-innings-tag">
             Innings {scoreboard.innings}
