@@ -2,7 +2,7 @@
 
 A real-time, mobile-first cricket match centre powered by native WebSockets, Redis Pub/Sub, deterministic cricket scoring, over predictions, AI-moderated fan chat, and grounded AI commentary/Q&A.
 
-- **Live Demo:** `[Live Demo URL — update after Railway deploy]`
+- **Live Demo:** `[Live Demo URL — https://krikbuzz-live-production-01.up.railway.app]`
 - **Stack:** Node.js (Express, CommonJS, native `ws`, Mongoose, `ioredis`), MongoDB Atlas, Upstash Redis, React + Vite + plain CSS, Gemini + Groq REST APIs via built-in `fetch`
 
 ---
